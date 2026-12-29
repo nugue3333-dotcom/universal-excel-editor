@@ -30,6 +30,7 @@ public sealed class MainForm : Form
 
     private readonly ExcelFileService _fileService = new();
     private readonly UndoRedoManager _undoManager = new();
+    private readonly SpreadsheetPrinter _printer = new();
 
     private WorkbookDocument _document = WorkbookDocument.CreateNew();
     private bool _suppressToolbarEvents;
@@ -147,6 +148,10 @@ public sealed class MainForm : Form
         fileMenu.DropDownItems.Add(MakeMenuItem("저장(&S)", Keys.Control | Keys.S, () => SaveDocument(false)));
         fileMenu.DropDownItems.Add(MakeMenuItem("다른 이름으로 저장(&A)...", Keys.Control | Keys.Shift | Keys.S, () => SaveDocument(true)));
         fileMenu.DropDownItems.Add(new ToolStripSeparator());
+        fileMenu.DropDownItems.Add(MakeMenuItem("인쇄(&P)...", Keys.Control | Keys.P, () => ShowPrintDialog()));
+        fileMenu.DropDownItems.Add(MakeMenuItem("인쇄 미리보기(&V)...", Keys.Control | Keys.Shift | Keys.P, () => ShowPrintPreview()));
+        fileMenu.DropDownItems.Add(MakeMenuItem("페이지 및 인쇄 설정(&U)...", Keys.None, () => ShowPrintOptionsDialog()));
+        fileMenu.DropDownItems.Add(new ToolStripSeparator());
 
         var csvEncodingMenu = new ToolStripMenuItem("CSV 저장 인코딩");
         _csvUtf8BomMenu = new ToolStripMenuItem("UTF-8 BOM (엑셀 한글 권장)") { Checked = true };
@@ -253,6 +258,8 @@ public sealed class MainForm : Form
         strip.Items.Add(MakeToolButton("열기", "엑셀/CSV 파일 열기 (Ctrl+O)", () => OpenDocumentDialog()));
         strip.Items.Add(MakeToolButton("저장", "저장 (Ctrl+S)", () => SaveDocument(false)));
         strip.Items.Add(MakeToolButton("다른 이름으로", "다른 형식(.xlsx/.xls/.xlsm/.csv)으로 저장", () => SaveDocument(true)));
+        strip.Items.Add(MakeToolButton("인쇄", "프린터로 출력 (Ctrl+P)", () => ShowPrintDialog()));
+        strip.Items.Add(MakeToolButton("미리보기", "인쇄 미리보기 및 페이지 설정", () => ShowPrintOptionsDialog()));
         strip.Items.Add(new ToolStripSeparator());
 
         _undoBtn = MakeToolButton("↶ 취소", "실행 취소 (Ctrl+Z)", () => PerformUndo());
@@ -1512,20 +1519,73 @@ public sealed class MainForm : Form
         }
     }
 
+    private void ShowPrintOptionsDialog()
+    {
+        if (_grid.IsCurrentCellInEditMode) _grid.EndEdit();
+
+        var bounds = _grid.GetSelectionBounds();
+        bool hasMultiCell = bounds.MinRow != bounds.MaxRow || bounds.MinCol != bounds.MaxCol;
+
+        using var dlg = new PrintOptionsDialog(_printer.Settings, hasMultiCell);
+        dlg.PaperSetupRequested += () => _printer.ShowNativePageSetup(dlg);
+
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+        _printer.UpdateSettings(dlg.ResultSettings);
+        switch (dlg.SelectedAction)
+        {
+            case PrintOptionsDialogAction.Preview:
+                ShowPrintPreview();
+                break;
+            case PrintOptionsDialogAction.Print:
+                ShowPrintDialog();
+                break;
+            case PrintOptionsDialogAction.ApplyOnly:
+                SetStatusMessage("인쇄 및 페이지 설정이 저장되었습니다.");
+                break;
+        }
+    }
+
+    private void ShowPrintPreview()
+    {
+        if (_grid.IsCurrentCellInEditMode) _grid.EndEdit();
+        _printer.ShowPrintPreview(this, _document, _grid.GetSelectionBounds());
+    }
+
+    private void ShowPrintDialog()
+    {
+        if (_grid.IsCurrentCellInEditMode) _grid.EndEdit();
+        if (_printer.ShowPrintDialog(this, _document, _grid.GetSelectionBounds()))
+        {
+            SetStatusMessage($"인쇄 작업이 프린터로 전송되었습니다 ({_document.ActiveSheet.Name}).");
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _printer.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
     private void SetStatusMessage(string msg) => _statusMessageLabel.Text = msg;
 
     private static void ShowHelpDialog()
     {
         MessageBox.Show(
-            "만능 엑셀 편집기 (Universal Excel Editor) v1.0\n\n" +
+            "만능 엑셀 편집기 (Universal Excel Editor) v1.1\n\n" +
             "[오피스 버전 무관 호환성]\n" +
             "• Microsoft Office가 설치되어 있지 않아도 단독 실행됩니다.\n" +
             "• Excel 97~2003 (.xls), Excel 2007~365 (.xlsx), 매크로 문서 (.xlsm), CSV(.csv)를 모두 열고 저장할 수 있습니다.\n" +
             "• 파일 형식을 변환 저장할 수 있습니다 (예: .xls ↔ .xlsx ↔ .csv).\n" +
             "• 한국어 CSV(UTF-8 BOM / CP949) 인코딩을 자동 감지합니다.\n" +
-            "• 앞자리 0(예: 00123, 010..., 13자리 바코드)이 숫자로 잘리지 않도록 자동 보존합니다.\n\n" +
+            "• 앞자리 0(예: 00123, 010..., 13자리 바코드)이 숫자로 잘리지 않도록 자동 보존합니다.\n" +
+            "• 인쇄 미리보기, 페이지 설정(가로/세로, 한 페이지 너비 맞춤, 제목 행 반복), 프린터 및 PDF 출력 지원.\n\n" +
             "[주요 단축키]\n" +
             "• Ctrl+N / O / S / Shift+S : 새 파일 / 열기 / 저장 / 다른 이름으로 저장\n" +
+            "• Ctrl+P / Ctrl+Shift+P : 인쇄 / 인쇄 미리보기\n" +
             "• Ctrl+Z / Y : 실행 취소 / 다시 실행\n" +
             "• Ctrl+C / X / V : 복사 / 잘라내기 / 붙여넣기 (엑셀과 호환)\n" +
             "• Ctrl+F / H / G : 찾기 / 바꾸기 / 셀 주소 이동\n" +

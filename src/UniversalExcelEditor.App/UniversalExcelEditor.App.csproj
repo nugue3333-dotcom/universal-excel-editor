@@ -12,7 +12,7 @@
     <RootNamespace>UniversalExcelEditor.App</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ForceDesignerDpiUnaware>false</ForceDesignerDpiUnaware>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>만능 엑셀 편집기 (Universal Excel Editor)</Product>
     <Description>Microsoft Office 버전과 무관하게 .xls, .xlsx, .xlsm, .csv 파일을 열고 편집할 수 있는 Windows 데스크탑 프로그램</Description>
     <PublishSingleFile>true</PublishSingleFile>
