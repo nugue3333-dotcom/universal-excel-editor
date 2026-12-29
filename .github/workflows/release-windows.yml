@@ -1,0 +1,86 @@
+name: Build and Release Windows EXE
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: |
+          dotnet restore tests/UniversalExcelEditor.Tests/UniversalExcelEditor.Tests.csproj
+          dotnet restore src/UniversalExcelEditor.App/UniversalExcelEditor.App.csproj -r win-x64
+
+      - name: Run unit tests
+        run: dotnet test tests/UniversalExcelEditor.Tests/UniversalExcelEditor.Tests.csproj -c Release --no-restore
+
+      - name: Publish single-file Windows x64 executable
+        run: |
+          dotnet publish src/UniversalExcelEditor.App/UniversalExcelEditor.App.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:DebugType=none `
+            -p:DebugSymbols=false `
+            -o dist/win-x64
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UniversalExcelEditor-win-x64
+          path: dist/win-x64/UniversalExcelEditor.exe
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.tag }}
+        shell: pwsh
+        run: |
+          $notes = @'
+          Microsoft Office 설치 여부 및 버전과 무관하게 .xlsx / .xls / .xlsm / .csv 파일을 열고 편집·저장할 수 있는 Windows 64비트 단일 실행파일입니다.
+
+          ### 사용 방법
+          1. 아래 Assets에서 `UniversalExcelEditor.exe`를 다운로드하세요.
+          2. 별도 설치 없이 바로 더블클릭하여 실행합니다. (Windows 10/11 64비트 지원, .NET 런타임 및 Office 설치 불필요)
+          3. Windows SmartScreen 경고가 뜨면 `추가 정보` → `실행`을 선택하세요.
+
+          ### 주요 기능
+          - Office 97~2003(`.xls`), Office 2007~365(`.xlsx`), 매크로 문서(`.xlsm`, 기존 매크로 보존), `.csv`(UTF-8 BOM/CP949 자동 감지) 열기·편집·형식 변환 저장
+          - 다중 시트 관리, 수식 입력줄(`fx`) 및 실시간 재계산(`F9`)
+          - 글꼴·크기·굵게/기울임/밑줄·글자색·배경색·정렬·줄바꿈·테두리·셀 병합·열 너비 자동 맞춤
+          - 앞자리 0(`00123`, 전화번호, 13자리 바코드 등) 자동 텍스트 보존(`@`)
+          - 행/열 삽입·삭제, 정렬, 찾기/바꾸기(`Ctrl+F/H`), 엑셀 호환 복사/붙여넣기, 실행 취소/다시 실행(`Ctrl+Z/Y`)
+          '@
+
+          gh release view $env:RELEASE_TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:RELEASE_TAG dist/win-x64/UniversalExcelEditor.exe --clobber
+          } else {
+            gh release create $env:RELEASE_TAG dist/win-x64/UniversalExcelEditor.exe `
+              --title "만능 엑셀 편집기 $env:RELEASE_TAG (Windows x64)" `
+              --notes $notes
+          }
