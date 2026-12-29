@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UniversalExcelEditor.App/UniversalExcelEditor.App.csproj" />
+    <Project Path="src/UniversalExcelEditor.Core/UniversalExcelEditor.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UniversalExcelEditor.Tests/UniversalExcelEditor.Tests.csproj" />
+  </Folder>
+</Solution>

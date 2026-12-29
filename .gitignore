@@ -1,0 +1,17 @@
+# .NET build artifacts
+bin/
+obj/
+dist/
+*.user
+*.suo
+*.cache
+.vs/
+TestResults/
+*.trx
+*.coverage
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
